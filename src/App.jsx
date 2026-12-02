@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, useNavigate } from 'react-router-dom';
 import RoutesApp from './routes/RoutesApp.jsx';
+import OfflineCacheNotice from '#components/shared/OfflineCacheNotice';
 import { leerLocal } from '#lib/storage';
 import { api } from '#services/api';
 import { syncNow } from '#services/syncService';
@@ -105,6 +106,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AppRoutes />
+      <OfflineCacheNotice />
     </BrowserRouter>
   );
 }
