@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { AlertTriangle, KeyRound, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import AccountSyncDialog from '#components/shared/AccountSyncDialog';
 import { useOnlineStatus } from '#hooks/useOnlineStatus';
 import { obtenerRechazados } from '#services/syncQueue';
 import {
@@ -26,6 +27,7 @@ export default function SyncStatus() {
   const [mensaje, setMensaje] = useState('');
   const [rechazados, setRechazados] = useState([]);
   const [verRechazados, setVerRechazados] = useState(false);
+  const [verCuenta, setVerCuenta] = useState(false);
 
   useEffect(() => {
     const onState = (event) => setSync(event.detail);
@@ -99,6 +101,25 @@ export default function SyncStatus() {
         >
           <RefreshCw aria-hidden="true" className="size-4" />
         </button>
+      )}
+
+      {sync.account && (
+        <button
+          className="flex min-h-9 items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-sm font-medium text-warning"
+          onClick={() => setVerCuenta(true)}
+          type="button"
+        >
+          <KeyRound aria-hidden="true" className="size-3.5" />
+          {sync.account === 'registration' ? 'Activa tu cuenta' : 'Escribe tu contraseña'}
+        </button>
+      )}
+
+      {verCuenta && sync.account && (
+        <AccountSyncDialog
+          kind={sync.account}
+          onClose={() => setVerCuenta(false)}
+          serverMessage={sync.account === 'registration' ? sync.accountError : ''}
+        />
       )}
 
       {sync.rejected > 0 && (

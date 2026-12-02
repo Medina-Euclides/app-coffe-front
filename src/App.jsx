@@ -3,7 +3,13 @@ import { BrowserRouter, useNavigate } from 'react-router-dom';
 import RoutesApp from './routes/RoutesApp.jsx';
 import { leerLocal } from '#lib/storage';
 import { api } from '#services/api';
-import { cantidadPendientes, syncNow } from '#services/syncService';
+import { syncNow } from '#services/syncService';
+import {
+  ACCOUNT_EVENT,
+  adoptExistingSession,
+  saveActiveUser,
+  signOut,
+} from '#services/offlineAuth';
 
 function AppRoutes() {
   const navigate = useNavigate();
@@ -26,7 +32,25 @@ function AppRoutes() {
       .forEach((key) => localStorage.removeItem(key));
     if (!api.auth.hasSession()) {
       localStorage.removeItem('cafesmart_usuario');
+    } else {
+      void adoptExistingSession(leerLocal('cafesmart_usuario', null));
     }
+  }, []);
+
+  // La cuenta cambió en segundo plano (p. ej. se registró en el servidor al volver la señal).
+  useEffect(() => {
+    const onAccount = (event) => {
+      const cambios = event.detail?.user;
+      if (!cambios) return;
+      setUsuario((actual) => {
+        if (!actual) return actual;
+        const actualizado = { ...cambios, primerIngreso: actual.primerIngreso };
+        localStorage.setItem('cafesmart_usuario', JSON.stringify(actualizado));
+        return actualizado;
+      });
+    };
+    window.addEventListener(ACCOUNT_EVENT, onAccount);
+    return () => window.removeEventListener(ACCOUNT_EVENT, onAccount);
   }, []);
 
   const handleLogin = (nuevoUsuario) => {
@@ -50,21 +74,15 @@ function AppRoutes() {
       'cafesmart_usuario',
       JSON.stringify(usuarioActualizado),
     );
+    void saveActiveUser(usuarioActualizado);
     setUsuario(usuarioActualizado);
     navigate('/inicio', { replace: true });
   };
 
+  // Los datos y los registros sin enviar se quedan en el celular: se envían cuando esta
+  // misma cuenta vuelva a entrar.
   const handleLogout = async () => {
-    const pendientes = await cantidadPendientes();
-    if (
-      pendientes > 0 &&
-      !window.confirm(
-        `Tienes ${pendientes} registro(s) sin sincronizar. Si cierras sesión se perderán. ¿Cerrar sesión de todas formas?`,
-      )
-    ) {
-      return;
-    }
-    await api.auth.logout();
+    await signOut();
     localStorage.removeItem('cafesmart_usuario');
     setUsuario(null);
     navigate('/login', { replace: true });

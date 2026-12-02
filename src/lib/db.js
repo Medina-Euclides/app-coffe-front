@@ -1,7 +1,8 @@
 // Base de datos local (IndexedDB) para trabajar sin conexión.
 //  - cache:  última copia de cada lista del servidor (+ cambios locales aún no enviados).
 //  - outbox: operaciones registradas sin conexión, en el orden en que se hicieron.
-//  - meta:   datos de control (última sincronización, etc.).
+//  - meta:   datos de control (última sincronización, dueño de los datos, etc.).
+//  - accounts: cuentas del celular (verificador de contraseña, usuario, tokens guardados).
 import Dexie from 'dexie';
 
 export const db = new Dexie('cafesmart');
@@ -10,6 +11,11 @@ db.version(1).stores({
   cache: 'key',
   outbox: '++seq, op_id, status',
   meta: 'key',
+});
+
+// v2: cuentas que ya entraron en este celular, para poder entrar (o registrarse) sin conexión.
+db.version(2).stores({
+  accounts: 'email',
 });
 
 // UUID v4 generado en el dispositivo. crypto.randomUUID solo existe en HTTPS/localhost,

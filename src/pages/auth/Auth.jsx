@@ -12,7 +12,10 @@ import { Input } from '#components/ui/input';
 import { FormAlert, FormField } from '#components/shared/FormFeedback';
 import { useValidatedInput } from '#hooks/useValidatedInput';
 import { useFormFeedback } from '#hooks/useFormFeedback';
-import { api } from '#services/api';
+import ConfirmDialog from '#components/shared/ConfirmDialog';
+import { useConfirm } from '#hooks/useConfirm';
+import { useOnlineStatus } from '#hooks/useOnlineStatus';
+import { pendingFromOtherAccount, signIn, signUp } from '#services/offlineAuth';
 import MaduracionStripe from '#components/shared/MaduracionStripe';
 import {
   NAME_MAX_LENGTH,
@@ -97,6 +100,8 @@ export default function Auth({
   const [telefono, setTelefono] = useState('');
   const feedback = useFormFeedback();
   const [cargando, setCargando] = useState(false);
+  const enLinea = useOnlineStatus();
+  const confirmer = useConfirm();
 
   const manejarAutenticacion = async (e) => {
     e.preventDefault();
@@ -104,27 +109,31 @@ export default function Auth({
     setCargando(true);
 
     try {
+      // Los datos guardados en el celular son de una sola cuenta: si entra otra se borran.
+      const pendientesAjenos = await pendingFromOtherAccount(correo.trim());
+      if (
+        pendientesAjenos > 0 &&
+        !(await confirmer.confirm({
+          title: 'Hay registros de otra cuenta sin enviar',
+          description: `En este celular hay ${pendientesAjenos} registro(s) de otra cuenta que aún no se envían. Si entras con esta cuenta se perderán.`,
+          confirmLabel: 'Entrar de todas formas',
+        }))
+      ) {
+        return;
+      }
+
       if (esRegistro) {
-        const datosRegistro = {
+        const { user } = await signUp({
           first_name: nombre.trim(),
           last_name: apellido.trim(),
           email: correo.trim(),
           phone_number: telefono.trim(),
           password,
-        };
-        await api.auth.registro(datosRegistro);
-
-        const sesion = await api.auth.login({
-          email: datosRegistro.email,
-          password,
         });
-        onLogin({ ...sesion.user, primerIngreso: true });
+        onLogin({ ...user, primerIngreso: true });
       } else {
-        const sesion = await api.auth.login({
-          email: correo.trim(),
-          password,
-        });
-        onLogin(sesion.user);
+        const { user } = await signIn(correo.trim(), password);
+        onLogin(user);
       }
     } catch (authError) {
       console.error('Error en autenticación:', authError);
@@ -170,6 +179,13 @@ export default function Auth({
                 ? 'Regístrate para empezar a gestionar tu producción de café.'
                 : 'Inicia sesión para continuar con la gestión de tu finca.'}
             </CardDescription>
+            {!enLinea && (
+              <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm font-medium text-warning" role="status">
+                {esRegistro
+                  ? 'Sin internet: tu cuenta se crea en este celular y se activa sola cuando haya señal.'
+                  : 'Sin internet: puedes entrar si ya usaste tu cuenta en este celular.'}
+              </p>
+            )}
           </div>
         </CardHeader>
 
@@ -287,6 +303,7 @@ export default function Auth({
                   : 'Iniciar sesión'}
             </Button>
           </form>
+          <ConfirmDialog {...confirmer.dialogProps} />
         </CardContent>
 
         <CardFooter className="mt-7 flex-wrap justify-center gap-1 border-t border-border px-6 py-5 text-center sm:px-8">

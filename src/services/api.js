@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { newId } from '#lib/db';
-import { local, readCache, writeCache, clearLocalData } from './offlineStore.js';
+import { local, readCache, writeCache } from './offlineStore.js';
 import { agregarAPendientes, contarPendientes } from './syncQueue.js';
 import { computeLocalSummary } from './localAnalytics.js';
 import {
@@ -16,6 +16,9 @@ const API_BASE_URL = (
 ).replace(/\/$/, '');
 configureConnectivity({ baseUrl: API_BASE_URL });
 const AUTH_STORAGE_KEY = 'cafesmart_auth';
+// Correo de la cuenta con sesión abierta en el celular (también sin conexión ni tokens).
+export const LOCAL_SESSION_KEY = 'cafesmart_sesion_local';
+export const TOKENS_CLEARED_EVENT = 'cafesmart:tokens-cleared';
 const LOGIN_ENDPOINT = '/accounts/login/';
 const REGISTER_ENDPOINT = '/accounts/register/';
 const REFRESH_ENDPOINT = '/accounts/token/refresh/';
@@ -33,6 +36,15 @@ function readAuthTokens() {
   const savedTokens = localStorage.getItem(AUTH_STORAGE_KEY);
   return savedTokens ? JSON.parse(savedTokens) : null;
 }
+
+const hasTokens = () => {
+  const tokens = readAuthTokens();
+  return Boolean(tokens?.access || tokens?.refresh);
+};
+
+// Se puede hablar con el servidor: hay conexión y una sesión del servidor (tokens).
+// Una cuenta creada sin conexión aún no tiene tokens: todo va a la cola hasta registrarla.
+const serverReady = () => isOnline() && hasTokens();
 
 function saveAuthTokens(tokens) {
   if (!tokens?.access || !tokens?.refresh) {
@@ -240,7 +252,10 @@ async function refreshAccessToken() {
     return refreshedTokens;
   } catch (error) {
     // Solo se cierra la sesión si el servidor rechazó el token, no por falta de conexión.
-    if (error.response) localStorage.removeItem(AUTH_STORAGE_KEY);
+    if (error.response) {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent(TOKENS_CLEARED_EVENT));
+    }
     return null;
   }
 }
@@ -346,9 +361,12 @@ async function cachedList(key, fetcher) {
     contarPendientes().then((n) => n > 0),
     readCache(key),
   ]);
-  if (!isOnline() || hasPending) {
+  const online = serverReady();
+  if (!online || hasPending) {
     if (cached) return cached;
-    if (!isOnline()) {
+    // Cuenta creada sin conexión (aún sin tokens): el servidor no tiene nada que descargar.
+    if (!hasTokens()) return [];
+    if (!online) {
       throw new Error(
         'Sin conexión y sin datos guardados en este dispositivo. Conéctate una vez para descargarlos.',
       );
@@ -406,7 +424,7 @@ async function offlineWrite({ entity, action, id, data = {}, apply }) {
     data,
     client_ts: new Date().toISOString(),
   };
-  if (isOnline() && (await contarPendientes()) === 0) {
+  if (serverReady() && (await contarPendientes()) === 0) {
     try {
       const response = await apiClient.post(
         '/sync/push/',
@@ -455,14 +473,12 @@ export const api = {
         data,
       }),
     me: () => apiRequest('/accounts/profile/', { method: 'GET' }),
-    hasSession: () => {
-      const tokens = readAuthTokens();
-      return Boolean(tokens?.access || tokens?.refresh);
-    },
-    logout: async () => {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-      await clearLocalData();
-    },
+    // Hay sesión si hay tokens del servidor o una sesión abierta sin conexión.
+    hasSession: () => hasTokens() || Boolean(localStorage.getItem(LOCAL_SESSION_KEY)),
+    hasTokens,
+    getTokens: readAuthTokens,
+    setTokens: saveAuthTokens,
+    clearTokens: () => localStorage.removeItem(AUTH_STORAGE_KEY),
   },
   farms: {
     list: async () =>
@@ -496,7 +512,7 @@ export const api = {
     // registros aún sin enviar, que el servidor no conoce): se calcula en el dispositivo.
     summary: async ({ farmId, period = 'month' } = {}) => {
       const localSummary = () => computeLocalSummary({ farmId, period });
-      if (!isOnline() || (await contarPendientes()) > 0) return localSummary();
+      if (!serverReady() || (await contarPendientes()) > 0) return localSummary();
       try {
         return await apiRequest('/analytics/summary/', {
           params: {
@@ -800,7 +816,7 @@ export const api = {
       }),
     // Historial de pagados: solo con conexión (el snapshot offline trae solo lo pendiente).
     paidHistory: async () => {
-      if (!isOnline()) return { items: [], offline: true };
+      if (!serverReady()) return { items: [], offline: true };
       try {
         const data = await apiRequest('/payroll/settlements/', {
           params: { status: 'pagada' },
