@@ -511,10 +511,13 @@ export const api = {
     },
   },
   assistant: {
-    ask: (question, history = []) =>
+    // `knownConcepts`: palabras que ya se le explicaron al productor, para no repetirlas.
+    ask: (question, history = [], knownConcepts = []) =>
       apiRequest('/assistant/ask/', {
         method: 'POST',
-        data: { question, history },
+        data: { question, history, known_concepts: knownConcepts },
+        // Una comparación consulta dos veces a la IA: tarda más que el resto.
+        timeout: 60_000,
       }),
   },
   finance: {

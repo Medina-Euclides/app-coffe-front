@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Cherry, Leaf, LoaderCircle, Mic, Square, Users, Wallet } from 'lucide-react';
+import { ArrowUp, ChartColumn, Cherry, Leaf, LoaderCircle, Mic, Square, Users, Wallet } from 'lucide-react';
 import {
   InputGroup,
   InputGroupButton,
@@ -15,10 +15,17 @@ import { api } from '#services/api';
 import { useOnlineStatus } from '#hooks/useOnlineStatus';
 import IconBadge from '#components/shared/IconBadge';
 import { useSpeechDictation } from './hooks/useSpeechDictation.js';
-import AnswerText from './components/AnswerText.jsx';
+import AnswerCard, { AssistantMark } from './components/AnswerCard.jsx';
+import { readAnswerParts } from './comparisonChart.js';
 import { formatoHora, getFirstName } from '#lib/formatters';
+import { guardarLocal, leerLocal } from '#lib/storage';
 import { prefersReducedMotion } from '#lib/utils';
 import { TEXT_LIMITS } from '#lib/validation';
+
+// Palabras que ya se le explicaron a este productor en este celular: el asistente
+// no las repite y así cada conversación enseña algo nuevo.
+const MAX_KNOWN_CONCEPTS = 40;
+const conceptsKey = (usuario) => `cafesmart:conceptos:${usuario?.id ?? 'anonimo'}`;
 
 // Preguntas frecuentes como teclas, con el color de su tema en toda la app
 // (recolección = cereza, ingreso = leaf, labor = verde primario).
@@ -45,19 +52,14 @@ const preguntasSugeridas = [
     icon: Cherry,
     tone: 'harvest',
   },
+  {
+    label: 'Comparar',
+    detalle: 'Años, meses, lotes y más',
+    pregunta: '¿Qué puedo comparar con mis datos?',
+    icon: ChartColumn,
+    tone: 'primary',
+  },
 ];
-
-// Círculo pequeño de CafeSmart junto a cada respuesta.
-function AssistantMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-primary"
-    >
-      <Leaf className="size-[18px]" strokeWidth={2} />
-    </span>
-  );
-}
 
 function AssistantPage({ usuario }) {
   const [prompt, setPrompt] = useState('');
@@ -68,6 +70,13 @@ function AssistantPage({ usuario }) {
   const nombre = getFirstName(usuario);
   const nextMessageId = useRef(0);
   const conversationRef = useRef(null);
+  const lastAnswerRef = useRef(null);
+  // Gráfico que se acaba de abrir con «Ver en gráfico»: la conversación baja hasta él.
+  const revealedChartId = useRef(null);
+  const [knownConcepts, setKnownConcepts] = useState(() => {
+    const saved = leerLocal(conceptsKey(usuario), []);
+    return Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : [];
+  });
   const conversationEndRef = useRef(null);
   const promptRef = useRef(null);
   const dictation = useSpeechDictation({ onText: setPrompt });
@@ -81,15 +90,39 @@ function AssistantPage({ usuario }) {
 
   useEffect(() => {
     const conversation = conversationRef.current;
-    conversation?.scrollTo({
-      top: conversation.scrollHeight,
+    if (!conversation) return;
+    // Una respuesta con tabla, gráfico o notas puede ser más alta que la pantalla:
+    // se baja solo hasta su inicio para que se lea desde el principio.
+    const revealed =
+      revealedChartId.current !== null &&
+      conversation.querySelector(`[data-chart-for="${revealedChartId.current}"]`);
+    revealedChartId.current = null;
+    const target = revealed || (isLoading ? null : lastAnswerRef.current);
+    const top = target
+      ? conversation.scrollTop +
+        target.getBoundingClientRect().top -
+        conversation.getBoundingClientRect().top
+      : conversation.scrollHeight;
+    conversation.scrollTo({
+      top,
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
   }, [isLoading, messages]);
 
-  const enviarPregunta = async (event) => {
+  const recordarConcepto = (concept) => {
+    if (!concept || knownConcepts.includes(concept.id)) return;
+    const next = [...knownConcepts, concept.id].slice(-MAX_KNOWN_CONCEPTS);
+    setKnownConcepts(next);
+    guardarLocal(conceptsKey(usuario), next);
+  };
+
+  const enviarPregunta = (event) => {
     event.preventDefault();
-    const question = prompt.trim();
+    preguntar(prompt.trim());
+  };
+
+  // También la usan las preguntas para seguir: se envían de una vez.
+  const preguntar = async (question) => {
     if (!question || isLoading || !isOnline) return;
     dictation.stop();
 
@@ -109,16 +142,21 @@ function AssistantPage({ usuario }) {
       const history = messages
         .slice(-8)
         .map(({ role, content }) => ({ role, content }));
-      const response = await api.assistant.ask(question, history);
+      const response = await api.assistant.ask(question, history, knownConcepts);
       if (typeof response?.answer !== 'string' || !response.answer.trim()) {
         throw new Error('El servidor no devolvió una respuesta válida.');
       }
+      // Cifra, tabla o gráfico (o la sugerencia de verlo), palabra explicada,
+      // idea para decidir y preguntas para seguir; el historial solo lleva el texto.
+      const parts = readAnswerParts(response);
+      recordarConcepto(parts.concept);
       setMessages((currentMessages) => [
         ...currentMessages,
         {
           id: nextMessageId.current++,
           role: 'assistant',
           content: response.answer.trim(),
+          ...parts,
           time: formatoHora(new Date()),
         },
       ]);
@@ -135,6 +173,17 @@ function AssistantPage({ usuario }) {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const verGrafico = (messageId) => {
+    revealedChartId.current = messageId;
+    setMessages((currentMessages) =>
+      currentMessages.map((message) =>
+        message.id === messageId
+          ? { ...message, chart: message.chartSuggestion, chartSuggestion: null }
+          : message,
+      ),
+    );
   };
 
   const seleccionarPregunta = (pregunta) => {
@@ -174,13 +223,14 @@ function AssistantPage({ usuario }) {
             </div>
             <p className="mt-3 max-w-md text-pretty text-base leading-6 text-ink-soft">
               Pregúntame en qué se te va la plata, cuánto debes o cómo va la
-              cosecha. Puedes escribir o dictar con el micrófono.
+              cosecha, o pídeme comparar un año o un mes con otro. Puedes escribir o
+              dictar con el micrófono.
             </p>
-            <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+            <ul className="mt-6 grid gap-3 sm:grid-cols-2">
               {preguntasSugeridas.map(({ label, detalle, pregunta, icon, tone }) => (
                 <li key={label}>
                   <button
-                    className="flex min-h-18 w-full cursor-pointer items-center gap-3 rounded-2xl border border-border bg-card px-3 py-3 text-left shadow-[0_3px_0_var(--border-strong)] transition-[background-color,box-shadow,translate] duration-100 hover:bg-tint focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ring active:translate-y-[3px] active:shadow-[0_0_0_var(--border-strong)] motion-reduce:transition-none sm:flex-col sm:items-start"
+                    className="flex min-h-18 w-full cursor-pointer items-center gap-3 rounded-2xl border border-border bg-card px-3 py-3 text-left shadow-[0_3px_0_var(--border-strong)] transition-[background-color,box-shadow,translate] duration-100 hover:bg-tint focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ring active:translate-y-[3px] active:shadow-[0_0_0_var(--border-strong)] motion-reduce:transition-none"
                     onClick={() => seleccionarPregunta(pregunta)}
                     type="button"
                   >
@@ -198,7 +248,7 @@ function AssistantPage({ usuario }) {
           </div>
         ) : (
           <MessageGroup className="gap-6">
-            {messages.map((message) =>
+            {messages.map((message, index) =>
               message.role === 'user' ? (
                 <Message align="end" className="gap-2.5" key={message.id}>
                   <MessageContent className="max-w-[85%] items-end gap-1 sm:max-w-[75%]">
@@ -209,17 +259,14 @@ function AssistantPage({ usuario }) {
                   </MessageContent>
                 </Message>
               ) : (
-                <Message className="gap-3" key={message.id}>
-                  <MessageAvatar className="self-start">
-                    <AssistantMark />
-                  </MessageAvatar>
-                  <MessageContent className="min-w-0 max-w-[90%] gap-1">
-                    <div className="break-words rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-base leading-6 text-foreground">
-                      <AnswerText text={message.content} />
-                    </div>
-                    <span className="text-sm text-muted-foreground">CafeSmart · {message.time}</span>
-                  </MessageContent>
-                </Message>
+                <AnswerCard
+                  askDisabled={isLoading || !isOnline}
+                  key={message.id}
+                  message={message}
+                  onAsk={preguntar}
+                  onShowChart={verGrafico}
+                  ref={index === messages.length - 1 ? lastAnswerRef : null}
+                />
               ),
             )}
 
