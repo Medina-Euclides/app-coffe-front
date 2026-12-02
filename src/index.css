@@ -123,6 +123,12 @@
   --chart-4: #c4412b;             /* cereza */
   --chart-5: #6c1b2c;             /* sobremaduro */
 
+  /* Comparar series entre sí (validados para daltonismo; usar en este orden) */
+  --compare-1: #2a8a48;
+  --compare-2: #cf8f14;
+  --compare-3: #4f78dc;
+  --compare-4: #8a1f52;
+
   --sidebar: #f6f8f3;
   --sidebar-foreground: #15281e;
   --sidebar-primary: #1f4a35;
@@ -174,6 +180,11 @@
   --chart-3: #e8b546;
   --chart-4: #e0644c;
   --chart-5: #b8506a;
+
+  --compare-1: #267c40;
+  --compare-2: #bf891a;
+  --compare-3: #5f8ae6;
+  --compare-4: #a8489a;
 
   --sidebar: #121e17;
   --sidebar-foreground: #e4ece3;
