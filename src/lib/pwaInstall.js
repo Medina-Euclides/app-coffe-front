@@ -13,14 +13,65 @@ export const OFFLINE_CACHE_EVENT = 'cafesmart:offline-cache';
 
 // 'idle' (no se descarga) | 'preparing' (descargando) | 'ready' (lista sin internet).
 let state = 'idle';
+// Porcentaje descargado (0-100), o null si no se puede saber (barra indeterminada).
+let progress = null;
 let registered = false;
+const PROGRESS_POLL_MS = 400;
 
 export const getOfflineCacheState = () => state;
+export const getOfflineCacheProgress = () => progress;
+
+function emit() {
+  window.dispatchEvent(new CustomEvent(OFFLINE_CACHE_EVENT, { detail: { state, progress } }));
+}
 
 function setState(next) {
   if (state === next) return;
   state = next;
-  window.dispatchEvent(new CustomEvent(OFFLINE_CACHE_EVENT, { detail: { state } }));
+  emit();
+}
+
+function setProgress(next) {
+  if (progress === next) return;
+  progress = next;
+  emit();
+}
+
+// Total de archivos a guardar: la lista `precacheAndRoute([{url:"…"}, …])` del sw.js publicado.
+async function countPrecacheEntries() {
+  try {
+    const response = await fetch('/sw.js', { cache: 'no-store' });
+    const text = await response.text();
+    return (text.match(/url:"/g) || []).length;
+  } catch {
+    return 0;
+  }
+}
+
+// Archivos ya guardados por Workbox en su caché de instalación.
+async function countCachedEntries() {
+  const name = (await caches.keys()).find((key) => key.startsWith('workbox-precache'));
+  if (!name) return 0;
+  return (await (await caches.open(name)).keys()).length;
+}
+
+// Sigue la descarga revisando la caché hasta que el service worker queda activo.
+async function trackProgress() {
+  const total = await countPrecacheEntries();
+  if (!total || !window.caches || state !== 'preparing') return;
+  setProgress(0);
+  const timer = setInterval(async () => {
+    if (state !== 'preparing') {
+      clearInterval(timer);
+      return;
+    }
+    try {
+      const done = await countCachedEntries();
+      setProgress(Math.min(99, Math.round((done / total) * 100)));
+    } catch {
+      // Caché no disponible: se deja el último valor.
+    }
+  }, PROGRESS_POLL_MS);
 }
 
 export function isStandalone() {
@@ -53,7 +104,11 @@ export function startOfflineCache() {
     return;
   }
   setState('preparing');
-  void navigator.serviceWorker.ready.then(() => setState('ready'));
+  void trackProgress();
+  void navigator.serviceWorker.ready.then(() => {
+    progress = 100;
+    setState('ready');
+  });
 }
 
 export async function initPwa() {
