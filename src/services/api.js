@@ -78,7 +78,13 @@ const SERVER_MESSAGES = [
   [/^You do not have permission/i, 'No tienes permiso para hacer esto.'],
   [/^Not found\.?$/i, 'No se encontró el registro. Puede que lo hayan borrado.'],
   [/^Method .* not allowed\.?$/i, 'Esta acción no está disponible.'],
-  [/^Request was throttled/i, 'Demasiados intentos. Espera un momento e inténtalo de nuevo.'],
+  // DRF: "Request was throttled. Expected available in 42 seconds."
+  [/^Request was throttled\.?(?:.*?in (\d+) seconds?)?/i, (m) => {
+    const seconds = Number(m[1]);
+    if (!seconds) return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.';
+    const wait = seconds < 60 ? `${seconds} segundos` : `${Math.ceil(seconds / 60)} minuto(s)`;
+    return `Demasiados intentos. Espera ${wait} y vuelve a intentarlo.`;
+  }],
   [/^This password is too (short|common|similar)/i, 'Elige una contraseña más segura: al menos 8 caracteres, que no sea común.'],
   [/^This password is entirely numeric\.?$/i, 'La contraseña no puede tener solo números.'],
 ];
