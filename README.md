@@ -91,7 +91,7 @@ El cliente consume la API de Django REST Framework a través de `src/services/ap
 | `/payroll/` | `GET/POST /payroll/settlements/`, `.../settlement-workdays/`, `.../settlement-harvests/`, `.../payments/`, `POST /payroll/settlements/pay/` | Liquidaciones y pagos laborales (por jornal y por kilogramo). |
 | `/finance/` | `GET/POST /finance/expenses/`, `.../sales/` | Gastos y ventas financieras. |
 | `/analytics/` | `GET /analytics/summary/` | Resumen analítico (con cálculo local si no hay conexión). |
-| `/assistant/` | `POST /assistant/ask/` | Asistente IA. Cada respuesta puede traer cifra principal, tabla o gráfico (líneas para mes a mes, barras para lo demás; los gráficos solo si se piden, si no se ofrece «Ver en gráfico»), una palabra explicada, «Para decidir» y preguntas para seguir. Las palabras ya explicadas se guardan en el celular (`cafesmart:conceptos:<usuario>`) para no repetirlas. |
+| `/assistant/` | `POST /assistant/ask/` | Asistente IA. Cada respuesta puede traer cifra principal, tabla o gráfico (líneas para mes a mes, barras para lo demás; los gráficos solo si se piden, si no se ofrece «Ver en gráfico») y preguntas para seguir. Debajo del gráfico o la tabla van «¿Qué muestra…?» y «Para decidir»; en las respuestas de solo texto no hay explicaciones: el botón «No entendí, explícame» las pide. Las palabras ya explicadas se guardan en el celular (`cafesmart:conceptos:<usuario>`) para no repetirlas. |
 | `/sync/` | `POST /sync/push/`, `GET /sync/pull/`, `GET /sync/ping/` | Sincronización offline (cola de operaciones, descarga de datos, sonda de conexión). |
 
 Todas las peticiones protegidas incluyen el token de acceso. Si expira, se intenta renovar automáticamente con el refresh token antes de fallar.
