@@ -422,9 +422,28 @@ export function validateEmail(value) {
 }
 
 // Contraseña nueva: de 8 a 64 caracteres, con al menos una letra y un número.
+// También se revisa lo que el servidor rechaza (contraseñas comunes o parecidas al correo
+// o al nombre): así una cuenta creada sin internet no se rechaza al volver la señal.
 export const PASSWORD_MIN_LENGTH = 8;
 
-export function validateNewPassword(value) {
+const COMMON_PASSWORDS = new Set([
+  '12345678', '123456789', '1234567890', '87654321', '11111111', '00000000',
+  'password', 'password1', 'password123', 'passw0rd', 'qwerty123', 'qwertyuiop',
+  'abc12345', 'abcd1234', 'a1234567', 'iloveyou1', 'welcome1', 'admin123',
+  'contraseña', 'contrasena', 'contraseña1', 'contrasena1', 'clave123', 'clave1234',
+  'cafe1234', 'cafe12345', 'cafecafe1', 'colombia1', 'colombia123', 'colombia2026',
+  'tequiero1', 'teamo123', 'hola1234', 'hola12345', 'usuario1', 'usuario123',
+]);
+
+const normalizeForCompare = (text) =>
+  String(text ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+
+// `personal`: { email, names: [nombre, apellido] } para no repetir datos de la persona.
+export function validateNewPassword(value, personal = {}) {
   const password = String(value ?? '');
   if (!password) return '';
   if (password.length < PASSWORD_MIN_LENGTH) {
@@ -432,6 +451,16 @@ export function validateNewPassword(value) {
   }
   if (!/\p{L}/u.test(password) || !/\d/.test(password)) {
     return 'La contraseña debe tener al menos una letra y un número.';
+  }
+  if (COMMON_PASSWORDS.has(password.toLowerCase())) {
+    return 'Esa contraseña es muy común. Elige una más difícil de adivinar.';
+  }
+  const plain = normalizeForCompare(password);
+  const personalParts = [String(personal.email ?? '').split('@')[0], ...(personal.names || [])]
+    .map(normalizeForCompare)
+    .filter((part) => part.length >= 3);
+  if (personalParts.some((part) => plain.includes(part) || part.includes(plain))) {
+    return 'La contraseña no puede parecerse a tu correo ni a tu nombre.';
   }
   return '';
 }

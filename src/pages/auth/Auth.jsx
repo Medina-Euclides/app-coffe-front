@@ -287,7 +287,12 @@ export default function Auth({
               }
               placeholder="Ingresa tu contraseña…"
               type="password"
-              validate={esRegistro ? validateNewPassword : undefined}
+              validate={
+                esRegistro
+                  ? (value) =>
+                      validateNewPassword(value, { email: correo, names: [nombre, apellido] })
+                  : undefined
+              }
               value={password}
             />
 
