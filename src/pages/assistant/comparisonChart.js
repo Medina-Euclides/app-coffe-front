@@ -1,5 +1,5 @@
-// Partes de una respuesta del asistente: cifra principal, gráfico o tabla, palabra
-// explicada, idea para decidir y preguntas para seguir. Todo llega del servidor; si
+// Partes de una respuesta del asistente: cifra principal, gráfico o tabla con lo que
+// muestra, palabra explicada, idea para decidir y preguntas para seguir. Todo llega del servidor; si
 // una parte viene con otra forma se omite y la respuesta se muestra igual.
 import { formatoArrobas, formatoKilos, formatoNumero, formatoPlata } from '#lib/formatters';
 
@@ -68,6 +68,7 @@ export function readAnswerParts(response) {
             example: isText(concept.example) ? concept.example : '',
           }
         : null,
+    reading: isText(response?.reading) ? response.reading : '',
     decision: isText(response?.decision) ? response.decision : '',
     followUps: Array.isArray(response?.follow_ups)
       ? response.follow_ups

@@ -1,13 +1,13 @@
-// Una respuesta del asistente, de arriba abajo: cifra principal y explicación corta
-// en el globo; debajo, la tabla o el gráfico (o el botón para verlo), la palabra
-// explicada, la idea para decidir y las preguntas para seguir.
+// Una respuesta del asistente, de arriba abajo: cifra principal y respuesta corta en
+// el globo; debajo, la tabla o el gráfico (o el botón para verlo) con lo que muestra
+// y la idea para decidir, y al final las preguntas para seguir y «Explícame».
 import { forwardRef } from 'react';
 import { ChartColumn, Leaf } from 'lucide-react';
 import { AmountHighlight } from '#components/shared/DetailDialog';
 import { Button } from '#components/ui/button';
 import { Message, MessageAvatar, MessageContent } from '#components/ui/message';
 import AnswerText from './AnswerText.jsx';
-import { ConceptNote, DecisionNote, FollowUps } from './LearningNotes.jsx';
+import { ConceptNote, DecisionNote, FollowUps, VisualExplanation } from './LearningNotes.jsx';
 import VisualBlock from './VisualBlock.jsx';
 
 // Círculo pequeño de CafeSmart junto a cada respuesta.
@@ -23,10 +23,23 @@ export function AssistantMark() {
 }
 
 const AnswerCard = forwardRef(function AnswerCard(
-  { message, onShowChart, onAsk, askDisabled },
+  { message, onShowChart, onAsk, onExplain, askDisabled },
   ref,
 ) {
-  const { headline, chart, chartSuggestion, concept, decision, followUps = [] } = message;
+  const {
+    headline,
+    chart,
+    chartSuggestion,
+    reading,
+    concept,
+    decision,
+    followUps = [],
+    isExplanation,
+    failed,
+  } = message;
+  // Solo la última respuesta: la IA explica «la respuesta anterior». Explicar una
+  // explicación sería un bucle.
+  const canExplain = Boolean(onExplain) && !isExplanation;
 
   return (
     <div className="space-y-3" ref={ref}>
@@ -54,15 +67,23 @@ const AnswerCard = forwardRef(function AnswerCard(
           Ver en gráfico
         </Button>
       )}
-      {chart && (
-        <div data-chart-for={message.id}>
+      {chart ? (
+        <div className="space-y-3" data-chart-for={message.id}>
           <VisualBlock visual={chart} />
+          <VisualExplanation concept={concept} kind={chart.kind} reading={reading} />
+          {decision && <DecisionNote decision={decision} />}
         </div>
+      ) : (
+        // Sin gráfico a la vista, la palabra solo llega si el productor la pidió.
+        !chartSuggestion && concept && <ConceptNote concept={concept} />
       )}
-      {concept && <ConceptNote concept={concept} />}
-      {decision && <DecisionNote decision={decision} />}
-      {followUps.length > 0 && (
-        <FollowUps disabled={askDisabled} items={followUps} onAsk={onAsk} />
+      {!failed && (
+        <FollowUps
+          disabled={askDisabled}
+          items={followUps}
+          onAsk={onAsk}
+          onExplain={canExplain ? onExplain : undefined}
+        />
       )}
     </div>
   );

@@ -97,6 +97,9 @@ function register() {
 export function startOfflineCache() {
   if (!('serviceWorker' in navigator)) return;
   register();
+  // Pide que el celular no borre los datos de la app (cuentas, registros sin enviar)
+  // cuando se quede sin espacio. En la app instalada Chrome lo concede casi siempre.
+  void navigator.storage?.persist?.().catch(() => {});
   if (state !== 'idle') return;
   // Si ya controla la página, la app ya estaba guardada: no hay nada que avisar.
   if (navigator.serviceWorker.controller) {

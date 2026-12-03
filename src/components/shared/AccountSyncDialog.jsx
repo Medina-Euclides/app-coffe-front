@@ -98,7 +98,11 @@ export default function AccountSyncDialog({ kind, onClose, serverMessage }) {
         onChange={(e) => setPassword(e.target.value)}
         required
         type="password"
-        validate={kind === 'registration' ? validateNewPassword : undefined}
+        validate={
+          kind === 'registration'
+            ? (value) => validateNewPassword(value, { email: correo })
+            : undefined
+        }
         value={password}
       />
     </FormDialog>

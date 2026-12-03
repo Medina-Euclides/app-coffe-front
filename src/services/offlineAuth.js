@@ -97,6 +97,8 @@ async function rememberAccount({ email, password, user }) {
     tokens: api.auth.getTokens(),
     pendingRegistration: null,
     registrationError: null,
+    failedAttempts: 0,
+    lockedUntil: null,
   });
   return merged;
 }
@@ -122,6 +124,24 @@ export async function adoptExistingSession(user) {
 // ---------------------------------------------------------------------------
 // Entrar, registrarse y salir
 // ---------------------------------------------------------------------------
+// Sin internet nadie frena los intentos: desde el 5.º fallo seguido hay que esperar
+// 30 s, y la espera se duplica en cada fallo (máximo 15 min).
+const FREE_ATTEMPTS = 4;
+const FIRST_LOCK_MS = 30_000;
+const MAX_LOCK_MS = 15 * 60_000;
+
+function lockDuration(failedAttempts) {
+  if (failedAttempts <= FREE_ATTEMPTS) return 0;
+  return Math.min(MAX_LOCK_MS, FIRST_LOCK_MS * 2 ** (failedAttempts - FREE_ATTEMPTS - 1));
+}
+
+function lockedError(ms) {
+  const seconds = Math.ceil(ms / 1000);
+  const wait =
+    seconds < 60 ? `${seconds} segundos` : `${Math.ceil(seconds / 60)} minuto(s)`;
+  return new Error(`Demasiados intentos con contraseña incorrecta. Espera ${wait} y vuelve a intentarlo.`);
+}
+
 async function signInOffline(email, password) {
   const account = await db.accounts.get(accountKey(email));
   if (!account) {
@@ -137,8 +157,20 @@ async function signInOffline(email, password) {
   if (!canHash()) {
     throw new Error('Este navegador no permite entrar sin internet. Conéctate e inténtalo de nuevo.');
   }
+  const waitMs = (account.lockedUntil || 0) - Date.now();
+  if (waitMs > 0) throw lockedError(waitMs);
   if (!(await passwordMatches(account, password))) {
+    const failedAttempts = (account.failedAttempts || 0) + 1;
+    const lockMs = lockDuration(failedAttempts);
+    await db.accounts.update(account.email, {
+      failedAttempts,
+      lockedUntil: lockMs ? Date.now() + lockMs : null,
+    });
+    if (lockMs) throw lockedError(lockMs);
     throw new Error('Correo o contraseña incorrectos.');
+  }
+  if (account.failedAttempts) {
+    await db.accounts.update(account.email, { failedAttempts: 0, lockedUntil: null });
   }
   if (account.tokens) api.auth.setTokens(account.tokens);
   await activate(email);

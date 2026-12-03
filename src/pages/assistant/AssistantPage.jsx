@@ -26,6 +26,9 @@ import { TEXT_LIMITS } from '#lib/validation';
 // no las repite y así cada conversación enseña algo nuevo.
 const MAX_KNOWN_CONCEPTS = 40;
 const conceptsKey = (usuario) => `cafesmart:conceptos:${usuario?.id ?? 'anonimo'}`;
+// Lo que envía el botón «No entendí, explícame». El servidor reconoce el pedido y
+// solo entonces explica palabras sin gráfico.
+const EXPLAIN_QUESTION = 'No entendí bien. ¿Me lo explicas más sencillo?';
 
 // Preguntas frecuentes como teclas, con el color de su tema en toda la app
 // (recolección = cereza, ingreso = leaf, labor = verde primario).
@@ -122,7 +125,7 @@ function AssistantPage({ usuario }) {
   };
 
   // También la usan las preguntas para seguir: se envían de una vez.
-  const preguntar = async (question) => {
+  const preguntar = async (question, { explaining = false } = {}) => {
     if (!question || isLoading || !isOnline) return;
     dictation.stop();
 
@@ -146,10 +149,12 @@ function AssistantPage({ usuario }) {
       if (typeof response?.answer !== 'string' || !response.answer.trim()) {
         throw new Error('El servidor no devolvió una respuesta válida.');
       }
-      // Cifra, tabla o gráfico (o la sugerencia de verlo), palabra explicada,
-      // idea para decidir y preguntas para seguir; el historial solo lleva el texto.
+      // Cifra, tabla o gráfico (o la sugerencia de verlo) con lo que muestra, palabra
+      // explicada, idea para decidir y preguntas para seguir; el historial solo
+      // lleva el texto.
       const parts = readAnswerParts(response);
-      recordarConcepto(parts.concept);
+      // Con la sugerencia, la palabra se ve (y se recuerda) al abrir el gráfico.
+      if (!parts.chartSuggestion) recordarConcepto(parts.concept);
       setMessages((currentMessages) => [
         ...currentMessages,
         {
@@ -157,6 +162,7 @@ function AssistantPage({ usuario }) {
           role: 'assistant',
           content: response.answer.trim(),
           ...parts,
+          isExplanation: explaining,
           time: formatoHora(new Date()),
         },
       ]);
@@ -167,6 +173,7 @@ function AssistantPage({ usuario }) {
           id: nextMessageId.current++,
           role: 'assistant',
           content: `No pude responder en este momento. ${error.message}`,
+          failed: true,
           time: formatoHora(new Date()),
         },
       ]);
@@ -175,8 +182,11 @@ function AssistantPage({ usuario }) {
     }
   };
 
+  const explicar = () => preguntar(EXPLAIN_QUESTION, { explaining: true });
+
   const verGrafico = (messageId) => {
     revealedChartId.current = messageId;
+    recordarConcepto(messages.find((message) => message.id === messageId)?.concept);
     setMessages((currentMessages) =>
       currentMessages.map((message) =>
         message.id === messageId
@@ -264,6 +274,7 @@ function AssistantPage({ usuario }) {
                   key={message.id}
                   message={message}
                   onAsk={preguntar}
+                  onExplain={index === messages.length - 1 ? explicar : undefined}
                   onShowChart={verGrafico}
                   ref={index === messages.length - 1 ? lastAnswerRef : null}
                 />

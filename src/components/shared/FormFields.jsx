@@ -2,6 +2,7 @@
 // `feedback` es el objeto de useFormFeedback; el `id` es también la clave del error.
 import { Input } from '#components/ui/input';
 import { FormField } from '#components/shared/FormFeedback';
+import PasswordInput from '#components/shared/PasswordInput';
 import { cn } from '#lib/utils';
 import { useValidatedInput } from '#hooks/useValidatedInput';
 import {
@@ -53,9 +54,10 @@ export function TextField({
   ...inputProps
 }) {
   const { ref: inputRef, onChange: handleChange } = useValidatedInput({ value, onChange, sanitize, validate });
+  const Control = inputProps.type === 'password' ? PasswordInput : Input;
   return (
     <FormField {...fieldProps(feedback, id, { label, hint, labelClassName, className: fieldClassName })}>
-      <Input
+      <Control
         className={cn('h-11 rounded-xl', className)}
         id={id}
         {...inputProps}
