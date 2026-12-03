@@ -17,6 +17,7 @@ import { useConfirm } from '#hooks/useConfirm';
 import { useOnlineStatus } from '#hooks/useOnlineStatus';
 import { pendingFromOtherAccount, signIn, signUp } from '#services/offlineAuth';
 import MaduracionStripe from '#components/shared/MaduracionStripe';
+import PasswordInput from '#components/shared/PasswordInput';
 import {
   NAME_MAX_LENGTH,
   TEXT_LIMITS,
@@ -57,6 +58,7 @@ export function AuthField({
   value,
 }) {
   const { ref: inputRef, onChange: handleChange } = useValidatedInput({ value, onChange, sanitize, validate });
+  const Control = type === 'password' ? PasswordInput : Input;
   return (
     <FormField
       error={error}
@@ -66,7 +68,7 @@ export function AuthField({
       label={label}
       labelClassName="font-medium text-foreground"
     >
-      <Input
+      <Control
         autoComplete={autoComplete}
         className="h-12 rounded-xl bg-background px-4"
         data-required-message={requiredMessage}
