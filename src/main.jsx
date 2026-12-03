@@ -3,10 +3,10 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
-import { registerSW } from 'virtual:pwa-register'
+import { initPwa } from './lib/pwaInstall.js'
 import { startAutoSync } from './services/syncService.js'
 
-// Service worker (generado por vite-plugin-pwa): permite instalar la app y abrirla sin conexión.
+// Service worker (generado por vite-plugin-pwa): permite abrir la app instalada sin conexión.
 // En desarrollo NO se usa: un SW cacheando los módulos de Vite sirve versiones viejas de React
 // y rompe la app ("Invalid hook call"). Por eso en dev se eliminan los SW y cachés existentes.
 if (import.meta.env.DEV) {
@@ -17,13 +17,8 @@ if (import.meta.env.DEV) {
   window.caches?.keys().then((keys) =>
     keys.filter((k) => k.startsWith('cafesmart-')).forEach((k) => caches.delete(k)),
   )
-  const updateSW = registerSW({
-    onNeedRefresh() {
-      if (window.confirm('Hay una nueva versión de CafeSmart. ¿Actualizar ahora?')) {
-        void updateSW(true)
-      }
-    },
-  })
+  // Solo descarga la app para uso sin internet cuando se instala (ver lib/pwaInstall.js).
+  void initPwa()
 }
 
 // Sincroniza la cola offline al abrir, al reconectar y periódicamente.

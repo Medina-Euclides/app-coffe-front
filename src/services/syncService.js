@@ -10,7 +10,8 @@ import {
 } from './syncQueue.js';
 import { CACHE_KEYS, writeCache } from './offlineStore.js';
 import { db } from '#lib/db';
-import { api } from './api';
+import { api, isNetworkError, TOKENS_CLEARED_EVENT } from './api';
+import { completePendingRegistration, getActiveAccount } from './offlineAuth.js';
 import { CONNECTIVITY_EVENT, isOnline, probe } from './connectivity.js';
 
 export const SYNC_EVENT = 'cafesmart:sync-state';
@@ -19,7 +20,17 @@ const BATCH_SIZE = 50;
 const AUTO_SYNC_MS = 60_000;
 
 let running = null;
-let state = { syncing: false, pending: 0, rejected: 0, lastSync: null, error: '' };
+// account: null | 'registration' (cuenta creada sin conexión que el servidor rechazó)
+//          | 'password' (la sesión del servidor venció: hay que escribir la contraseña).
+let state = {
+  syncing: false,
+  pending: 0,
+  rejected: 0,
+  lastSync: null,
+  error: '',
+  account: null,
+  accountError: '',
+};
 
 function setState(patch) {
   state = { ...state, ...patch };
@@ -95,6 +106,29 @@ async function pull() {
   return true;
 }
 
+// Asegura una sesión del servidor antes de sincronizar. Una cuenta creada sin conexión se
+// registra aquí. Devuelve false si hace falta que la persona haga algo (ver `state.account`).
+async function ensureServerSession() {
+  if (api.auth.hasTokens()) {
+    if (state.account) setState({ account: null, accountError: '' });
+    return true;
+  }
+  const account = await getActiveAccount();
+  if (account?.pendingRegistration) {
+    try {
+      await completePendingRegistration();
+      setState({ account: null, accountError: '' });
+      return true;
+    } catch (error) {
+      if (isNetworkError(error)) throw error;
+      setState({ account: 'registration', accountError: error.message });
+      return false;
+    }
+  }
+  setState({ account: 'password', accountError: '' });
+  return false;
+}
+
 // Ejecuta push + pull. Si ya hay una sincronización en curso, devuelve la misma promesa.
 export function syncNow() {
   if (running) return running;
@@ -105,6 +139,9 @@ export function syncNow() {
   running = (async () => {
     setState({ syncing: true, error: '' });
     try {
+      if (!(await ensureServerSession())) {
+        return { ok: false, applied: 0, rejected: 0, account: state.account };
+      }
       const { applied, rejected } = await push();
       const pulled = await pull();
       if (pulled) {
@@ -148,6 +185,8 @@ export function startAutoSync() {
     if (event.detail?.online) void syncNow();
   });
   window.addEventListener('online', () => void probe().then((ok) => ok && syncNow()));
+  // La sesión del servidor venció en medio de una petición: se avisa para pedir la contraseña.
+  window.addEventListener(TOKENS_CLEARED_EVENT, () => void syncNow());
   window.addEventListener(OUTBOX_EVENT, (event) => {
     void refreshCounts();
     if (event.detail?.type === 'added' && isOnline()) scheduleSync();
