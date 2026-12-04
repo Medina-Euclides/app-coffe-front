@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { api } from '#services/api';
 import FormDialog from '#components/shared/FormDialog';
-import { Input } from '#components/ui/input';
+import DateField from '#components/shared/DateField';
 import { toggleId } from '#lib/utils';
 import CheckboxListField from './fields/CheckboxListField.jsx';
 import PaymentModeField from './fields/PaymentModeField.jsx';
@@ -351,25 +351,16 @@ export default function WorkdayFormDialog({
           </Select>
         </FormField>
 
-        <FormField
-          {...feedback.field('workday-date')}
-          htmlFor="workday-date"
+        <DateField
+          feedback={feedback}
+          id="workday-date"
           label="¿Qué día?"
           labelClassName="font-semibold text-primary"
-        >
-          <Input
-            autoComplete="off"
-            className="h-12 rounded-xl border-input bg-card px-3 text-base font-semibold text-foreground"
-            id="workday-date"
-            max={todayDate}
-            min={MIN_RECORD_DATE}
-            name="date"
-            onChange={(event) => setDate(event.target.value)}
-            required
-            type="date"
-            value={date}
-          />
-        </FormField>
+          max={todayDate}
+          min={MIN_RECORD_DATE}
+          onChange={setDate}
+          value={date}
+        />
       </div>
 
       <CheckboxListField

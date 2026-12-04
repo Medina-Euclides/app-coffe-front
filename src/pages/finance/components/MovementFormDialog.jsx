@@ -1,7 +1,8 @@
 // Formulario para registrar o editar una venta de café o un gasto.
 import { useState } from 'react';
 import FormDialog from '#components/shared/FormDialog';
-import { SelectField, TextField } from '#components/shared/FormFields';
+import DateField from '#components/shared/DateField';
+import { SelectField } from '#components/shared/FormFields';
 import { useFormFeedback } from '#hooks/useFormFeedback';
 import { hoy } from '#lib/formatters';
 import {
@@ -97,15 +98,13 @@ export default function MovementFormDialog({
         required
         value={farmId}
       />
-      <TextField
+      <DateField
         feedback={feedback}
         id="movement-date"
         label="¿Qué día?"
         max={hoy()}
         min={MIN_RECORD_DATE}
-        onChange={(event) => setDate(event.target.value)}
-        required
-        type="date"
+        onChange={setDate}
         value={date}
       />
       {isSale ? (

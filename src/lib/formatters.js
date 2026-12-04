@@ -153,6 +153,17 @@ export const formatoFechaAnio = (valor, vacio = 'Fecha sin registrar') => {
   return date ? fechaCortaAnio.format(date) : vacio;
 };
 
+// "05/11/2026" (día/mes/año).
+const fechaNumerica = new Intl.DateTimeFormat('es-CO', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+export const formatoFechaNumerica = (valor, vacio = '') => {
+  const date = aFecha(valor);
+  return date ? fechaNumerica.format(date) : vacio;
+};
+
 // "jueves, 5 de noviembre de 2026".
 export const formatoFechaLarga = (valor, vacio = 'Fecha sin registrar') => {
   const date = aFecha(valor);
